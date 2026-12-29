@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Ricky คาราโอเกะ</title>
+  <style>
+    :root {
+      --bg-color: #0d0e1a;
+      --surface-color: #17192d;
+      --surface-hover: #212440;
+      --accent-color: #8b5cf6;
+      --accent-glow: rgba(139, 92, 246, 0.45);
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --danger: #ef4444;
+      --success: #10b981;
+      --lyric-base: #e2e8f0;
+      --lyric-active: #38bdf8;
+      --lyric-size: 28px;
+      --border: #2a2e4d;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
+    body { background-color: var(--bg-color); color: var(--text-main); min-height: 100vh; display: flex; flex-direction: column; overflow-x: hidden; transition: background-color 0.3s; }
+
+    header { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; background: rgba(23, 25, 45, 0.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 100; }
+    .brand { font-size: 1.25rem; font-weight: 700; background: linear-gradient(90deg, #a78bfa, #38bdf8); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .icon-btn { background: transparent; border: 1px solid var(--border); color: var(--text-main); width: 40px; height: 40px; border-radius: 10px; font-size: 1.25rem; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+
+    main { flex: 1; width: 100%; max-width: 920px; margin: 0 auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+
+    .search-bar { display: flex; gap: 8px; background: var(--surface-color); padding: 6px 8px; border-radius: 12px; border: 1px solid var(--border); align-items: center; }
+    .search-bar input { flex: 1; background: transparent; border: none; color: var(--text-main); font-size: 0.95rem; padding: 6px; outline: none; }
+    .search-btn { background: var(--surface-hover); border: none; color: var(--text-main); width: 36px; height: 36px; border-radius: 8px; cursor: pointer; font-size: 1.1rem; }
+
+    .screen-container { position: relative; background: radial-gradient(circle at center, #1f2240 0%, #090a14 100%); border: 1px solid var(--border); border-radius: 16px; min-height: 290px; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 44px 16px 50px; text-align: center; overflow: hidden; }
+    .screen-container.fullscreen { position: fixed; inset: 0; z-index: 200; border-radius: 0; min-height: 100vh; border: none; }
+    .screen-top-actions { position: absolute; top: 10px; right: 10px; display: flex; gap: 6px; z-index: 20; flex-wrap: wrap; }
+    .mini-btn { background: rgba(0,0,0,0.65); border: 1px solid rgba(255,255,255,0.22); color: #fff; padding: 5px 10px; border-radius: 8px; font-size: 0.78rem; cursor: pointer; }
+    .mini-btn.active { background: var(--accent-color); border-color: var(--accent-color); }
+    .now-playing-title { position: absolute; top: 12px; left: 14px; font-size: 0.85rem; color: var(--text-muted); max-width: 52%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; z-index: 20; }
+
+    #ytContainer { width: 100%; height: 180px; display: none; margin-bottom: 8px; z-index: 5; }
+    #ytContainer iframe { width: 100%; height: 100%; border: none; border-radius: 10px; }
+    .screen-container.has-yt.lyrics-overlay .lyrics-viewport { position: absolute; inset: 42px 12px 44px; background: rgba(9, 10, 20, 0.72); border-radius: 12px; z-index: 15; }
+
+    .lyrics-viewport { width: 100%; max-height: 205px; overflow: hidden; position: relative; display: flex; flex-direction: column; align-items: center; }
+    .screen-container.fullscreen .lyrics-viewport { max-height: 65vh; }
+    .lyrics-track { display: flex; flex-direction: column; gap: 10px; transition: transform 0.3s ease; width: 100%; padding: 48px 0; }
+
+    /* Karaoke color wipe */
+    .lyric-line {
+      position: relative;
+      display: inline-block;
+      align-self: center;
+      font-size: calc(var(--lyric-size) * 0.74);
+      line-height: 1.35;
+      color: var(--lyric-base);
+      opacity: 0.55;
+      transition: transform 0.22s ease, opacity 0.22s ease;
+      --fill: 0%;
+    }
+    .lyric-line.passed {
+      color: var(--lyric-active);
+      opacity: 0.9;
+    }
+    .lyric-line.active {
+      font-size: var(--lyric-size);
+      font-weight: 800;
+      opacity: 1;
+      transform: scale(1.04);
+      background: linear-gradient(90deg, var(--lyric-active) var(--fill), var(--lyric-base) var(--fill));
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 0 12px var(--accent-glow));
+    }
+    .lyrics-viewport.hidden { opacity: 0; pointer-events: none; }
+
+    .progress-wrap { position: absolute; bottom: 10px; left: 16px; right: 16px; display: flex; align-items: center; gap: 10px; font-size: 0.78rem; color: var(--text-muted); z-index: 20; }
+    .progress-wrap input[type="range"] { flex: 1; accent-color: var(--accent-color); }
+
+    .controls-panel, .queue-section { background: var(--surface-color); border: 1px solid var(--border); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+    .btn-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+    .ctrl-btn { background: var(--surface-hover); color: var(--text-main); border: 1px solid var(--border); padding: 9px 14px; border-radius: 10px; font-size: 0.88rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+    .ctrl-btn.primary { background: var(--accent-color); border-color: var(--accent-color); }
+    .ctrl-btn.active { background: var(--success); border-color: var(--success); color: #fff; }
+    .ctrl-btn.danger { background: rgba(239,68,68,0.15); border-color: var(--danger); color: #fca5a5; }
+
+    .queue-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+    .queue-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .queue-list { list-style: none; display: flex; flex-direction: column; gap: 6px; max-height: 230px; overflow-y: auto; }
+    .queue-item { display: flex; justify-content: space-between; align-items: center; padding: 9px 12px; background: rgba(255,255,255,0.03); border-radius: 10px; cursor: pointer; }
+    .queue-item.current { border: 1px solid var(--accent-color); background: rgba(139,92,246,0.15); }
+    .del-btn { background: transparent; border: none; color: var(--danger); font-size: 1.1rem; cursor: pointer; padding: 4px 8px; }
+
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 350; display: none; align-items: center; justify-content: center; padding: 14px; }
+    .modal-backdrop.open { display: flex; }
+    .modal { width: 100%; max-width: 540px; background: var(--surface-color); border: 1px solid var(--border); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+    .modal textarea { width: 100%; min-height: 200px; background: var(--bg-color); color: var(--text-main); border: 1px solid var(--border); border-radius: 10px; padding: 10px; font-size: 0.9rem; }
+
+    .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 300; display: none; }
+    .overlay.open { display: block; }
+    .drawer { position: fixed; top: 0; right: -340px; width: 310px; max-width: 90vw; height: 100vh; background: var(--surface-color); border-left: 1px solid var(--border); z-index: 301; padding: 18px; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; transition: right 0.25s; }
+    .drawer.open { right: 0; }
+    .setting-group { display: flex; flex-direction: column; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+    .setting-group label { font-size: 0.85rem; color: var(--text-muted); display: flex; justify-content: space-between; align-items: center; }
+    input[type="file"] { display: none; }
+    .status-toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #1e293b; color: #fff; padding: 8px 16px; border-radius: 20px; font-size: 0.85rem; border: 1px solid var(--accent-color); z-index: 400; opacity: 0; pointer-events: none; transition: opacity 0.25s; }
+    .status-toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">Ricky คาราโอเกะ</div>
+    <button class="icon-btn" id="openSettingsBtn">☰</button>
+  </header>
+
+  <main>
+    <div class="search-bar">
+      <input type="text" id="searchInput" placeholder="วางลิงก์ YouTube เพื่อเปิดเล่นทันที...">
+      <button class="search-btn" id="searchBtn">🔍</button>
+    </div>
+
+    <section class="screen-container" id="karaokeScreen">
+      <div class="now-playing-title" id="nowPlayingTitle">ยังไม่ได้เลือกเพลง</div>
+      <div class="screen-top-actions">
+        <button class="mini-btn" id="attachLrcBtn">📄 ใส่ .lrc เพลงนี้</button>
+        <input type="file" id="singleLrcInput" accept=".lrc,.txt">
+        <button class="mini-btn" id="toggleLyricsBtn">ซ่อนเนื้อร้อง</button>
+        <button class="mini-btn" id="fullscreenBtn">⛶ ขยาย</button>
+      </div>
+
+      <div id="ytContainer"></div>
+
+      <div class="lyrics-viewport" id="lyricsViewport">
+        <div class="lyrics-track" id="lyricsTrack">
+          <div class="lyric-line active">ยังไม่มีเนื้อเพลงซิงก์เวลา</div>
+          <div class="lyric-line">กด "📄 ใส่ .lrc เพลงนี้" หรือนำเข้าโฟลเดอร์ที่มีไฟล์ .lrc</div>
+        </div>
+      </div>
+
+      <div class="progress-wrap" id="progressWrap">
+        <span id="currentTime">0:00</span>
+        <input type="range" id="seekBar" min="0" max="100" value="0">
+        <span id="totalTime">0:00</span>
+      </div>
+    </section>
+
+    <section class="controls-panel">
+      <div class="btn-row">
+        <button class="ctrl-btn" id="prevBtn">⏮ ก่อนหน้า</button>
+        <button class="ctrl-btn primary" id="playBtn">▶ เล่น</button>
+        <button class="ctrl-btn" id="pauseBtn">⏸ หยุดชั่วคราว</button>
+        <button class="ctrl-btn" id="nextBtn">⏭ ถัดไป</button>
+        <button class="ctrl-btn danger" id="stopBtn">⏹ เลิกร้อง</button>
+        <button class="ctrl-btn" id="vocalCutBtn">🎤🚫 ตัดเสียงร้อง</button>
+      </div>
+    </section>
+
+    <section class="queue-section">
+      <div class="queue-header">
+        <h2>คิวเพลง</h2>
+        <div class="queue-actions">
+          <label for="audioFileInput" class="ctrl-btn" style="padding:6px 10px; font-size:0.8rem;">+ เพิ่มไฟล์เพลง</label>
+          <input type="file" id="audioFileInput" accept="audio/*,.mp3,.wav,.ogg,.m4a,.flac,.lrc" multiple>
+          <label for="folderInput" class="ctrl-btn" style="padding:6px 10px; font-size:0.8rem;">📁 เพิ่มทั้งโฟลเดอร์</label>
+          <input type="file" id="folderInput" webkitdirectory directory multiple>
+          <button class="ctrl-btn danger" id="clearQueueBtn" style="padding:6px 10px; font-size:0.8rem;">🗑 ล้างคิว</button>
+        </div>
+      </div>
+      <ul class="queue-list" id="queueList"></ul>
+    </section>
+  </main>
+
+  <div class="modal-backdrop" id="lrcModal">
+    <div class="modal">
+      <h3>วางเนื้อเพลง (.lrc) สำหรับเพลงปัจจุบัน</h3>
+      <p style="font-size:0.82rem; color:var(--text-muted);">ตัวอย่าง: [00:05.00] คำร้องท่อนแรก — ถ้าไม่มีเวลา จะแสดงแบบเลื่อนอ่านได้</p>
+      <textarea id="lrcTextarea" placeholder="[00:01.00] ท่อนที่ 1&#10;[00:05.50] ท่อนที่ 2"></textarea>
+      <div style="display:flex; gap:8px; justify-content:flex-end;">
+        <button class="ctrl-btn" id="closeLrcModal">ยกเลิก</button>
+        <button class="ctrl-btn primary" id="saveLrcModal">บันทึกเนื้อร้อง</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="overlay"></div>
+  <aside class="drawer" id="settingsDrawer">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <h3>การตั้งค่า</h3>
+      <button class="icon-btn" id="closeSettingsBtn">✕</button>
+    </div>
+    <div class="setting-group">
+      <label><span>ขนาดตัวหนังสือ</span><span id="lyricSizeVal">28px</span></label>
+      <input type="range" id="lyricSizeRange" min="18" max="56" value="28">
+      <label><span>สีกวาดคาราโอเกะ</span><input type="color" id="lyricColorPicker" value="#38bdf8"></label>
+      <label><span>สีตัวอักษรพื้น</span><input type="color" id="lyricBasePicker" value="#e2e8f0"></label>
+    </div>
+    <div class="setting-group">
+      <label><span>สีพื้นหลังแอป</span><input type="color" id="bgColorPicker" value="#0d0e1a"></label>
+    </div>
+  </aside>
+
+  <div class="status-toast" id="toast"></div>
+  <audio id="audioPlayer" crossorigin="anonymous"></audio>
+
+  <script>
+    let queue = [];
+    let lrcMap = {};
+    let currentIndex = -1;
+    let activeLyrics = [];
+    let lastActiveIdx = -1;
+    let isVocalCut = false;
+    let audioCtx, normalGain, cutGain;
+
+    const audio = document.getElementById('audioPlayer');
+    const screenEl = document.getElementById('karaokeScreen');
+    const ytContainer = document.getElementById('ytContainer');
+    const lyricsViewport = document.getElementById('lyricsViewport');
+    const lyricsTrack = document.getElementById('lyricsTrack');
+    const toast = document.getElementById('toast');
+
+    function showToast(msg) {
+      toast.textContent = msg;
+      toast.classList.add('show');
+      setTimeout(() => toast.classList.remove('show'), 2200);
+    }
+
+    function normalizeKey(name) {
+      return name.replace(/\.[^/.]+$/, '').toLowerCase().replace(/[\s_-]+/g, ' ').trim();
+    }
+
+    function parseLRC(text) {
+      const lines = text.split(/\r?\n/);
+      const parsed = [];
+      const timeReg = /\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]/g;
+      let hasTime = false;
+
+      lines.forEach(line => {
+        const matches = [...line.matchAll(timeReg)];
+        const content = line.replace(timeReg, '').trim();
+        if (!content) return;
+        if (matches.length) {
+          hasTime = true;
+          matches.forEach(m => {
+            const min = Number(m[1]);
+            const sec = Number(m[2]);
+            const ms = m[3] ? Number(m[3].padEnd(3, '0')) : 0;
+            parsed.push({ time: min * 60 + sec + ms / 1000, text: content });
+          });
+        } else {
+          parsed.push({ time: null, text: content });
+        }
+      });
+
+      if (!hasTime) {
+        return parsed.map((item, i) => ({ time: i * 4, text: item.text, estimated: true }));
+      }
+      return parsed.filter(p => p.time !== null).sort((a, b) => a.time - b.time);
+    }
+
+    function renderLyrics(lines) {
+      activeLyrics = lines || [];
+      lastActiveIdx = -1;
+      lyricsTrack.innerHTML = '';
+      lyricsTrack.style.transform = 'translateY(0px)';
+
+      if (!activeLyrics.length) {
+        lyricsTrack.innerHTML = `<div class="lyric-line active" style="--fill:100%">ยังไม่มีเนื้อเพลงซิงก์เวลา</div><div class="lyric-line">กด "📄 ใส่ .lrc เพลงนี้" เพื่อวางหรือเลือกไฟล์เนื้อร้อง</div>`;
+        return;
+      }
+
+      activeLyrics.forEach((item, idx) => {
+        const div = document.createElement('div');
+        div.className = 'lyric-line' + (idx === 0 ? ' active' : '');
+        div.style.setProperty('--fill', '0%');
+        div.textContent = item.text;
+        lyricsTrack.appendChild(div);
+      });
+    }
+
+    function updateKaraokeColors(currentTime) {
+      if (!activeLyrics.length) return;
+      let idx = 0;
+      for (let i = 0; i < activeLyrics.length; i++) {
+        if (currentTime >= activeLyrics[i].time) idx = i;
+        else break;
+      }
+
+      const nodes = lyricsTrack.querySelectorAll('.lyric-line');
+      const startT = activeLyrics[idx].time;
+      const nextT = activeLyrics[idx + 1] ? activeLyrics[idx + 1].time : (audio.duration || startT + 5);
+      const dur = Math.max(0.8, nextT - startT);
+      const pct = Math.max(0, Math.min(100, ((currentTime - startT) / dur) * 100));
+
+      nodes.forEach((node, i) => {
+        node.classList.remove('active', 'passed');
+        if (i < idx) {
+          node.classList.add('passed');
+          node.style.setProperty('--fill', '100%');
+        } else if (i === idx) {
+          node.classList.add('active');
+          node.style.setProperty('--fill', pct.toFixed(1) + '%');
+        } else {
+          node.style.setProperty('--fill', '0%');
+        }
+      });
+
+      if (idx !== lastActiveIdx) {
+        lastActiveIdx = idx;
+        const activeNode = nodes[idx];
+        if (activeNode) {
+          const offset = Math.max(0, activeNode.offsetTop - lyricsViewport.clientHeight / 2 + activeNode.clientHeight / 2);
+          lyricsTrack.style.transform = `translateY(-${offset}px)`;
+        }
+      }
+    }
+
+    function initAudioGraph() {
+      if (audioCtx) return;
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AC();
+        const source = audioCtx.createMediaElementSource(audio);
+        const splitter = audioCtx.createChannelSplitter(2);
+        const merger = audioCtx.createChannelMerger(2);
+        const inv = audioCtx.createGain();
+        inv.gain.value = -1;
+        normalGain = audioCtx.createGain();
+        cutGain = audioCtx.createGain();
+        normalGain.gain.value = isVocalCut ? 0 : 1;
+        cutGain.gain.value = isVocalCut ? 1 : 0;
+
+        source.connect(normalGain);
+        normalGain.connect(audioCtx.destination);
+        source.connect(splitter);
+        splitter.connect(merger, 0, 0);
+        splitter.connect(inv, 1);
+        inv.connect(merger, 0, 0);
+        splitter.connect(merger, 0, 1);
+        inv.connect(merger, 0, 1);
+        merger.connect(cutGain);
+        cutGain.connect(audioCtx.destination);
+      } catch (e) {}
+    }
+
+    function renderQueue() {
+      const list = document.getElementById('queueList');
+      list.innerHTML = '';
+      queue.forEach((song, idx) => {
+        const li = document.createElement('li');
+        li.className = 'queue-item' + (idx === currentIndex ? ' current' : '');
+        li.innerHTML = `<div><strong>${idx + 1}. ${song.title}</strong><div style="font-size:0.75rem;color:var(--text-muted)">${song.type}</div></div><button class="del-btn" data-del="${idx}">✕</button>`;
+        li.addEventListener('click', (e) => {
+          if (e.target.dataset.del !== undefined) {
+            queue.splice(Number(e.target.dataset.del), 1);
+            renderQueue();
+            return;
+          }
+          playSong(idx);
+        });
+        list.appendChild(li);
+      });
+    }
+
+    function playSong(idx) {
+      if (idx < 0 || idx >= queue.length) return;
+      currentIndex = idx;
+      const song = queue[idx];
+      document.getElementById('nowPlayingTitle').textContent = song.title;
+
+      const matched = song.lyrics || lrcMap[normalizeKey(song.title)] || [];
+      renderLyrics(matched);
+
+      if (song.ytId) {
+        audio.pause();
+        screenEl.classList.add('has-yt', 'lyrics-overlay');
+        ytContainer.style.display = 'block';
+        ytContainer.innerHTML = `<iframe src="https://www.youtube.com/embed/${song.ytId}?autoplay=1&rel=0" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>`;
+      } else {
+        screenEl.classList.remove('has-yt', 'lyrics-overlay');
+        ytContainer.style.display = 'none';
+        ytContainer.innerHTML = '';
+        audio.src = song.src;
+        initAudioGraph();
+        if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+        audio.play().catch(() => {});
+      }
+      renderQueue();
+    }
+
+    function handleFiles(fileList) {
+      const files = Array.from(fileList);
+      if (!files.length) return;
+      const audioExts = /\.(mp3|wav|ogg|m4a|flac|aac|wma|webm)$/i;
+      const pendingLrcs = [];
+
+      files.forEach(file => {
+        if (/\.lrc$/i.test(file.name)) {
+          pendingLrcs.push(file);
+        } else if (audioExts.test(file.name) || file.type.startsWith('audio/')) {
+          queue.push({
+            title: file.name.replace(/\.[^/.]+$/, ''),
+            type: 'Local',
+            src: URL.createObjectURL(file)
+          });
+        }
+      });
+
+      pendingLrcs.forEach(file => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const parsed = parseLRC(reader.result);
+          lrcMap[normalizeKey(file.name)] = parsed;
+          if (currentIndex >= 0 && normalizeKey(queue[currentIndex].title) === normalizeKey(file.name)) {
+            queue[currentIndex].lyrics = parsed;
+            renderLyrics(parsed);
+          }
+        };
+        reader.readAsText(file, 'utf-8');
+      });
+
+      renderQueue();
+      if (currentIndex === -1 && queue.length) playSong(0);
+    }
+
+    document.getElementById('audioFileInput').addEventListener('change', e => { handleFiles(e.target.files); e.target.value = ''; });
+    document.getElementById('folderInput').addEventListener('change', e => { handleFiles(e.target.files); e.target.value = ''; });
+
+    document.getElementById('attachLrcBtn').addEventListener('click', () => {
+      if (currentIndex < 0) return showToast('เลือกเพลงก่อนครับ');
+      const modal = document.getElementById('lrcModal');
+      const currentLines = queue[currentIndex].lyrics || lrcMap[normalizeKey(queue[currentIndex].title)] || [];
+      document.getElementById('lrcTextarea').value = currentLines.map(l => {
+        const m = String(Math.floor(l.time / 60)).padStart(2, '0');
+        const s = (l.time % 60).toFixed(2).padStart(5, '0');
+        return `[${m}:${s}] ${l.text}`;
+      }).join('\n');
+      modal.classList.add('open');
+    });
+
+    document.getElementById('closeLrcModal').addEventListener('click', () => document.getElementById('lrcModal').classList.remove('open'));
+    document.getElementById('saveLrcModal').addEventListener('click', () => {
+      if (currentIndex < 0) return;
+      const parsed = parseLRC(document.getElementById('lrcTextarea').value);
+      queue[currentIndex].lyrics = parsed;
+      lrcMap[normalizeKey(queue[currentIndex].title)] = parsed;
+      renderLyrics(parsed);
+      document.getElementById('lrcModal').classList.remove('open');
+      showToast('บันทึกเนื้อเพลงแล้ว');
+    });
+
+    document.getElementById('searchBtn').addEventListener('click', () => {
+      const val = document.getElementById('searchInput').value.trim();
+      const m = val.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
+      if (!m) return showToast('วางลิงก์ YouTube ให้ถูกต้อง');
+      queue.push({ title: 'YouTube: ' + m[1], type: 'YouTube', ytId: m[1] });
+      document.getElementById('searchInput').value = '';
+      renderQueue();
+      playSong(queue.length - 1);
+    });
+
+    document.getElementById('playBtn').addEventListener('click', () => { if (audio.src) { initAudioGraph(); audio.play(); } });
+    document.getElementById('pauseBtn').addEventListener('click', () => audio.pause());
+    document.getElementById('stopBtn').addEventListener('click', () => { audio.pause(); audio.currentTime = 0; ytContainer.style.display = 'none'; screenEl.classList.remove('has-yt', 'lyrics-overlay'); });
+    document.getElementById('nextBtn').addEventListener('click', () => { if (queue.length) playSong((currentIndex + 1) % queue.length); });
+    document.getElementById('prevBtn').addEventListener('click', () => { if (queue.length) playSong((currentIndex - 1 + queue.length) % queue.length); });
+    document.getElementById('clearQueueBtn').addEventListener('click', () => { queue = []; currentIndex = -1; renderQueue(); renderLyrics([]); });
+    document.getElementById('vocalCutBtn').addEventListener('click', () => {
+      isVocalCut = !isVocalCut;
+      document.getElementById('vocalCutBtn').classList.toggle('active', isVocalCut);
+      if (audioCtx) { normalGain.gain.value = isVocalCut ? 0 : 1; cutGain.gain.value = isVocalCut ? 1 : 0; }
+    });
+
+    function fmt(s) { return isNaN(s) ? '0:00' : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`; }
+    audio.addEventListener('timeupdate', () => {
+      if (!audio.duration) return;
+      document.getElementById('seekBar').value = (audio.currentTime / audio.duration) * 100;
+      document.getElementById('currentTime').textContent = fmt(audio.currentTime);
+      document.getElementById('totalTime').textContent = fmt(audio.duration);
+      updateKaraokeColors(audio.currentTime);
+    });
+    document.getElementById('seekBar').addEventListener('input', e => {
+      if (audio.duration) {
+        audio.currentTime = (e.target.value / 100) * audio.duration;
+        updateKaraokeColors(audio.currentTime);
+      }
+    });
+
+    const drawer = document.getElementById('settingsDrawer'), overlay = document.getElementById('overlay');
+    const toggleDrawer = o => { drawer.classList.toggle('open', o); overlay.classList.toggle('open', o); };
+    document.getElementById('openSettingsBtn').addEventListener('click', () => toggleDrawer(true));
+    document.getElementById('closeSettingsBtn').addEventListener('click', () => toggleDrawer(false));
+    overlay.addEventListener('click', () => toggleDrawer(false));
+    document.getElementById('toggleLyricsBtn').addEventListener('click', () => lyricsViewport.classList.toggle('hidden'));
+    document.getElementById('fullscreenBtn').addEventListener('click', () => screenEl.classList.toggle('fullscreen'));
+    document.getElementById('lyricSizeRange').addEventListener('input', e => {
+      document.documentElement.style.setProperty('--lyric-size', e.target.value + 'px');
+      document.getElementById('lyricSizeVal').textContent = e.target.value + 'px';
+    });
+    document.getElementById('lyricColorPicker').addEventListener('input', e => document.documentElement.style.setProperty('--lyric-active', e.target.value));
+    document.getElementById('lyricBasePicker').addEventListener('input', e => document.documentElement.style.setProperty('--lyric-base', e.target.value));
+    document.getElementById('bgColorPicker').addEventListener('input', e => document.documentElement.style.setProperty('--bg-color', e.target.value));
+  </script>
+</body>
+</html>
